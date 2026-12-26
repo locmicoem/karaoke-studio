@@ -2,14 +2,14 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Karaoke AI Online</title>
+<title>Karaoke AI Online - Fixed</title>
 <style>
 :root{--bg:#0b1020;--panel:#151d33;--muted:#9eacc8;--text:#f4f7ff;--accent:#27dfb3;--gold:#ffd45a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#1b3152 0,transparent 35%),var(--bg);color:var(--text);font:16px system-ui,Segoe UI,sans-serif}
 .wrap{max-width:1100px;margin:auto;padding:26px 18px 60px}h1{font-size:clamp(28px,4vw,42px);margin:0 0 6px}.sub{color:var(--muted);margin:0 0 24px}
 .grid{display:grid;grid-template-columns:330px 1fr;gap:18px}.panel{background:var(--panel);border:1px solid #2b3858;border-radius:18px;padding:18px;box-shadow:0 12px 35px #0003}
 label{display:block;font-weight:650;margin:12px 0 7px}input[type=file],select,button,textarea{width:100%;border-radius:10px;border:1px solid #3a496b;background:#0d1528;color:var(--text);padding:11px;font:inherit}
-button{cursor:pointer;font-weight:700;background:#1b8f7c;border:0;margin-top:12px}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#263653}.status{font-size:14px;color:var(--muted);line-height:1.5;margin-top:10px;white-space:pre-wrap}
+button{cursor:pointer;font-weight:700;background:#1b8f7c;border:0;margin-top:12px}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#263653}.status{font-size:14px;color:var(--muted);line-height:1.5;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere}
 audio{width:100%;margin:12px 0}.stage{min-height:300px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;background:linear-gradient(140deg,#0d1730,#121e39);border-radius:14px;padding:24px;overflow:hidden}
 .line{font-size:clamp(23px,4vw,42px);font-weight:800;line-height:1.7;max-width:100%;overflow-wrap:anywhere}.word{color:#7d8ba8;display:inline-block;margin:0 .13em;transition:color .08s,text-shadow .08s}.word.done{color:var(--gold)}.word.active{color:var(--accent);text-shadow:0 0 18px #27dfb388}
 .small{font-size:13px;color:var(--muted)}.row{display:flex;gap:10px}.row>*{flex:1}.lyrics{width:100%;min-height:180px;margin-top:12px;resize:vertical;line-height:1.55}
@@ -26,13 +26,13 @@ audio{width:100%;margin:12px 0}.stage{min-height:300px;display:flex;flex-directi
 <label>Chọn file MP3 / WAV / M4A / OGG</label><input id="file" type="file" accept="audio/*">
 <audio id="audio" controls></audio>
 <label>Ngôn ngữ lời hát</label>
-<select id="lang"><option value="Vietnamese">Tiếng Việt</option><option value="English">English</option><option value="auto">Tự nhận diện / đa ngôn ngữ</option></select>
+<select id="lang"><option value="vietnamese">Tiếng Việt</option><option value="english">English</option><option value="auto">Tự nhận diện / đa ngôn ngữ</option></select>
 <label>Mô hình AI</label>
 <select id="model"><option value="Xenova/whisper-tiny">Whisper Tiny – nhẹ, tải nhanh hơn</option><option value="Xenova/whisper-base">Whisper Base – có thể chính xác hơn, tải lâu hơn</option></select>
 <button id="transcribe">✨ Nhận diện lời bằng AI</button>
 <div class="progress" style="margin-top:14px"><div class="bar" id="bar"></div></div>
 <div class="status" id="status">Chọn file âm thanh để bắt đầu. Lần đầu sử dụng, trình duyệt cần tải mô hình AI về máy.</div>
-<div class="note">Xử lý trong trình duyệt; không cần cài phần mềm hoặc nhập API key. Mô hình có thể tải khá lớn và cần máy tính đủ RAM.</div>
+<div class="note">Xử lý trong trình duyệt; không cần API key. Mô hình tải lần đầu có thể khá lớn. Nhận diện giọng hát thường kém chính xác hơn giọng nói thông thường.</div>
 </section>
 <section class="panel">
 <h3>2. Màn hình karaoke</h3>
@@ -43,55 +43,65 @@ audio{width:100%;margin:12px 0}.stage{min-height:300px;display:flex;flex-directi
 <div class="row"><button class="secondary" id="rebuild">Cập nhật lời đã sửa</button><button class="secondary" id="export">Xuất Enhanced LRC</button></div>
 <div class="small" id="count"></div>
 </section></div>
-<p class="small">Lưu ý: nhận diện giọng hát khó hơn nhận diện lời nói. Nhạc nền lớn, bè, luyến láy hoặc phát âm không rõ có thể làm AI nghe sai. Mốc thời gian theo từ là ước lượng từ mô hình; hãy nghe lại và chỉnh lời trước khi xuất.</p>
+<p class="small">Mốc thời gian từng từ do mô hình ước lượng; cần nghe lại và chỉnh sửa trước khi xuất.</p>
 </main>
 <script type="module">
-import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2';
-env.allowLocalModels = false;
 const $=id=>document.getElementById(id);
-let audio=$('audio'), fileBlob=null, words=[], asr=null, raf=0;
+let audio=$('audio'), fileBlob=null, words=[], asr=null, loadedModel='', raf=0;
 function fmt(t){let m=Math.floor(t/60),s=(t%60);return String(m).padStart(2,'0')+':'+s.toFixed(2).padStart(5,'0')}
 function setStatus(s){$('status').textContent=s}
-$('file').addEventListener('change',e=>{let f=e.target.files[0];if(!f)return;fileBlob=f;audio.src=URL.createObjectURL(f);words=[];$('display').textContent='';$('lyrics').value='';$('count').textContent='';setStatus(`Đã chọn: ${f.name} · ${(f.size/1048576).toFixed(1)} MB`)});
+let pipelineFn, env;
+try {
+  const lib = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+  pipelineFn=lib.pipeline; env=lib.env;
+  env.allowLocalModels=false; env.allowRemoteModels=true;
+} catch(e) { setStatus('Không tải được thư viện AI. Kiểm tra Internet hoặc tải lại trang. Chi tiết: '+(e?.message||e)); }
+$('file').addEventListener('change',e=>{let f=e.target.files[0];if(!f)return;fileBlob=f;audio.src=URL.createObjectURL(f);words=[];$('display').textContent='';$('lyrics').value='';$('count').textContent='';$('bar').style.width='0%';setStatus(`Đã chọn: ${f.name} · ${(f.size/1048576).toFixed(1)} MB`)});
 async function getAudioData(file){
  const ctx=new (window.AudioContext||window.webkitAudioContext)();
- const buf=await ctx.decodeAudioData(await file.arrayBuffer());
- const target=16000, mono=new Float32Array(Math.ceil(buf.duration*target));
- const channels=[];for(let c=0;c<buf.numberOfChannels;c++)channels.push(buf.getChannelData(c));
- for(let i=0;i<mono.length;i++){let p=i*buf.sampleRate/target,lo=Math.floor(p),hi=Math.min(lo+1,channels[0].length-1),frac=p-lo,v=0;for(const ch of channels)v+=(ch[lo]*(1-frac)+ch[hi]*frac)/channels.length;mono[i]=v}
- await ctx.close();return {audio:mono,sampling_rate:target};
+ try {
+  const buf=await ctx.decodeAudioData(await file.arrayBuffer());
+  const target=16000, mono=new Float32Array(Math.ceil(buf.duration*target));
+  const channels=[];for(let c=0;c<buf.numberOfChannels;c++)channels.push(buf.getChannelData(c));
+  for(let i=0;i<mono.length;i++){let p=i*buf.sampleRate/target,lo=Math.floor(p),hi=Math.min(lo+1,channels[0].length-1),frac=p-lo,v=0;for(const ch of channels)v+=(ch[lo]*(1-frac)+ch[hi]*frac)/channels.length;mono[i]=v}
+  return {audio:mono,sampling_rate:target};
+ } finally { await ctx.close(); }
 }
 $('transcribe').onclick=async()=>{
  if(!fileBlob){setStatus('Trước tiên hãy chọn file âm thanh.');return}
- $('transcribe').disabled=true;$('bar').style.width='3%';
+ if(!pipelineFn){setStatus('Thư viện AI chưa tải được. Hãy tải lại trang khi có Internet.');return}
+ $('transcribe').disabled=true;$('bar').style.width='2%';
  try{
-  const model=$('model').value;
-  if(!asr||asr.model!==model){
-   setStatus('Đang tải mô hình AI lần đầu. Vui lòng giữ trang mở; thời gian tùy tốc độ mạng...');
-   asr=await pipeline('automatic-speech-recognition',model,{progress_callback:p=>{if(p.status==='progress'&&p.total){$('bar').style.width=Math.max(3,Math.round(p.loaded/p.total*45))+'%';setStatus(`Đang tải mô hình: ${p.file||''} ${Math.round(p.loaded/p.total*100)}%`)}}});
-   asr.model=model;
+  const modelId=$('model').value;
+  if(!asr||loadedModel!==modelId){
+   asr=null;loadedModel='';
+   setStatus('Đang tải mô hình AI. Lần đầu có thể mất vài phút, vui lòng giữ trang mở...');
+   asr=await pipelineFn('automatic-speech-recognition',modelId,{progress_callback:p=>{
+    if(p.status==='progress'&&p.total){const pct=Math.round(p.loaded/p.total*100);$('bar').style.width=Math.max(3,Math.round(pct*.45))+'%';setStatus(`Đang tải mô hình: ${p.file||'tệp mô hình'} · ${pct}%`)}
+    else if(p.status==='done') setStatus('Đã tải xong một phần mô hình...');
+   }});
+   loadedModel=modelId;
   }
-  setStatus('Đang đọc file âm thanh và chuyển đổi định dạng...');
+  setStatus('Đang đọc và chuyển đổi file âm thanh...');
   const input=await getAudioData(fileBlob);
-  setStatus('AI đang nghe và nhận diện lời. File dài có thể mất vài phút...');
+  setStatus('AI đang nhận diện lời. Với bài hát dài, quá trình có thể mất vài phút...');
   const lang=$('lang').value;
-  const opts={chunk_length_s:30,stride_length_s:5,return_timestamps:'word'};
+  const opts={chunk_length_s:30,stride_length_s:5,return_timestamps:'word',task:'transcribe'};
   if(lang!=='auto')opts.language=lang;
   const result=await asr(input.audio,opts);
-  words=(result.chunks||[]).map(c=>({text:(c.text||'').trim(),start:Number(c.timestamp?.[0]??0),end:Number(c.timestamp?.[1]??(c.timestamp?.[0]??0)+.25)})).filter(w=>w.text);
-  if(!words.length&&result.text){let toks=result.text.trim().split(/\s+/);words=toks.map((text,i)=>({text,start:i*.35,end:(i+1)*.35}))}
+  const chunks=Array.isArray(result?.chunks)?result.chunks:[];
+  words=chunks.map(c=>({text:(c.text||'').trim(),start:Number(c.timestamp?.[0]??0),end:Number(c.timestamp?.[1]??((c.timestamp?.[0]??0)+.25))})).filter(w=>w.text&&Number.isFinite(w.start));
+  if(!words.length&&result?.text){let toks=result.text.trim().split(/\s+/);words=toks.map((text,i)=>({text,start:i*.35,end:(i+1)*.35}))}
+  if(!words.length)throw new Error('Mô hình không trả về lời nhận diện. Hãy thử file WAV/MP3 rõ tiếng hoặc chọn Whisper Base.');
   $('lyrics').value=words.map(w=>w.text).join(' ');
   $('bar').style.width='100%';$('count').textContent=`Đã nhận diện ${words.length} từ/cụm từ có mốc thời gian.`;
-  setStatus('Hoàn tất nhận diện. Nhấn Phát karaoke để xem chữ đổi màu theo nhạc.');
-  renderAt(0);
- }catch(err){console.error(err);setStatus('Không nhận diện được: '+(err?.message||err)+ '\\nThử tải lại trang, chọn Whisper Tiny hoặc dùng file WAV/MP3 ngắn hơn.');}
+  setStatus('Hoàn tất nhận diện. Nhấn Phát karaoke để xem chữ đổi màu theo nhạc.');renderAt(0);
+ }catch(err){console.error(err);asr=null;loadedModel='';$('bar').style.width='0%';setStatus('Lỗi nhận diện: '+(err?.message||String(err))+'\n\nNếu lỗi nhắc model/config/model_type: tải lại trang bằng Ctrl+F5, kiểm tra Internet và thử lại Whisper Tiny.');}
  finally{$('transcribe').disabled=false}
 };
 function renderAt(t){
  if(!words.length)return;
- let idx=words.findIndex(w=>t>=w.start&&t<=w.end);
- if(idx<0)idx=words.findIndex(w=>w.start>t);
- let active=idx<0?words.length:idx;
+ let idx=words.findIndex(w=>t>=w.start&&t<=w.end);if(idx<0)idx=words.findIndex(w=>w.start>t);let active=idx<0?words.length:idx;
  let from=Math.max(0,active-7),to=Math.min(words.length,active+17);
  $('display').innerHTML=words.slice(from,to).map((w,j)=>`<span class="word ${from+j<active?'done':''} ${from+j===active?'active':''}">${escapeHtml(w.text)}</span>`).join(' ');
  $('clock').textContent=fmt(t);
@@ -99,8 +109,8 @@ function renderAt(t){
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function tick(){renderAt(audio.currentTime);if(!audio.paused)raf=requestAnimationFrame(tick)}
 audio.addEventListener('play',()=>{cancelAnimationFrame(raf);tick()});audio.addEventListener('pause',()=>cancelAnimationFrame(raf));audio.addEventListener('seeked',()=>renderAt(audio.currentTime));audio.addEventListener('timeupdate',()=>renderAt(audio.currentTime));
-$('play').onclick=()=>{if(!audio.src){setStatus('Hãy tải file âm thanh trước.');return}audio.paused?audio.play():audio.pause();$('play').textContent=audio.paused?'▶ Phát karaoke':'⏸ Tạm dừng'};
+$('play').onclick=()=>{if(!audio.src){setStatus('Hãy tải file âm thanh trước.');return}if(audio.paused){audio.play();$('play').textContent='⏸ Tạm dừng'}else{audio.pause();$('play').textContent='▶ Phát karaoke'}};
 $('fullscreen').onclick=()=>document.querySelector('.stage').requestFullscreen?.();
 $('rebuild').onclick=()=>{if(!words.length){setStatus('Chưa có dữ liệu nhận diện để cập nhật.');return}let toks=$('lyrics').value.trim().split(/\s+/);if(toks.length!==words.length){setStatus(`Số từ đã sửa (${toks.length}) khác số mốc thời gian (${words.length}). Hãy giữ nguyên số từ để không lệch mốc.`);return}words=words.map((w,i)=>({...w,text:toks[i]}));renderAt(audio.currentTime);setStatus('Đã cập nhật lời đã sửa.')};
-$('export').onclick=()=>{if(!words.length){setStatus('Chưa có lời để xuất.');return}let lines=words.map(w=>{let m=Math.floor(w.start/60),s=(w.start%60).toFixed(2).padStart(5,'0');return `<${String(m).padStart(2,'0')}:${s}>${w.text}`});let blob=new Blob([lines.join(' ')],{type:'text/plain;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='karaoke-enhanced.lrc';a.click();URL.revokeObjectURL(a.href)};
+$('export').onclick=()=>{if(!words.length){setStatus('Chưa có lời để xuất.');return}let lines=words.map(w=>{let m=Math.floor(w.start/60),s=(w.start%60).toFixed(2).padStart(5,'0');return `<${String(m).padStart(2,'0')}:${s}>${w.text}`});let blob=new Blob([lines.join(' ')],{type:'text/plain;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='karaoke-enhanced.lrc';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 </script></body></html>
